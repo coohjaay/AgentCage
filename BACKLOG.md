@@ -4,7 +4,9 @@ Eine wiederverwendbare Sandbox, in der Coding-Agenten isoliert arbeiten:
 kein Zugriff auf Host-Secrets, Netzwerkzugriff nur über eine Allowlist,
 keine Veränderungen am Host.
 
-**Zielplattformen:** macOS mit Docker Desktop (primär), Linux-Server (später)
+**Container-Engine:** Docker auf allen Plattformen (nicht Podman, damit AgentCage für möglichst viele nutzbar ist)
+
+**Plattformen:** macOS mit Docker Desktop (Hauptentwicklung) · Fedora-Desktop (zweiter Entwicklungsort, SELinux) · Ubuntu-Server (später, AppArmor)
 
 `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt
 
@@ -18,7 +20,10 @@ keine Veränderungen am Host.
 - [~] `README.md` mit Projektziel und Status (Stichpunkte, Ausformulierung offen)
 - [x] Lizenz festlegen → MIT
 - [~] Doku-Struktur in `docs/` (Gerüste angelegt, Ausformulierung offen; Konvention: Abschnitt „Entscheidung“ statt ADRs)
-- [ ] Initialer Commit
+- [x] Initialer Commit
+- [x] Commit-Identität ohne private E-Mail (GitHub-noreply-Adresse)
+- [x] GitHub-Repo `AgentCage` (privat), Projekt umbenannt (vorher SecureAgents)
+- [ ] Fedora als zweiten Entwicklungsort einrichten: Docker Engine aus dem offiziellen Docker-Repo (nicht `moby-engine` / `podman-docker`), Git-Identität mit noreply-Adresse, Repo klonen
 
 ## E1: Bedrohungsmodell
 
@@ -27,7 +32,8 @@ keine Veränderungen am Host.
 - [ ] Liste: Was der Agent sehen muss / was er nie sehen darf
 - [ ] Angreifer und Vertrauensgrenzen beschreiben
 - [ ] Bedrohungen T1–T6 bewerten und Maßnahmen zuordnen
-- [ ] Kurzfassung (5 Sätze)
+- [~] Kurzfassung (5 Sätze), Entwurf steht
+- [ ] Scope: Fedora-Desktop als Einsatzort ergänzen
 
 **DoD:** Jede Bedrohung hat eine Bewertung und eine zugeordnete Maßnahme oder ein akzeptiertes Restrisiko.
 
@@ -48,8 +54,8 @@ keine Veränderungen am Host.
 - [ ] Kein Docker-Socket im Container
 - [ ] setuid/setgid-Bits im Image entfernen
 - [ ] Eigenes seccomp-Profil (restriktiver als Docker-Default)
-- [ ] AppArmor-Profil (Verfügbarkeit unter Docker Desktop / Lima prüfen)
-- [ ] User-Namespaces / `userns-remap` (root im Container ≠ root auf dem Host)
+- [ ] AppArmor (Ubuntu) / SELinux (Fedora): Profile und Mount-Labels (`:z` / `:Z`); Verfügbarkeit unter Docker Desktop prüfen
+- [ ] Rootless Docker / User-Namespaces (`userns-remap`) evaluieren (root im Container ≠ root auf dem Host)
 - [ ] Claude-Code-Managed-Settings im Image (read-only, für den Agenten nicht änderbar)
 - [ ] Docker Desktop „Enhanced Container Isolation“ evaluieren (Lizenz prüfen)
 - [ ] Jede Maßnahme einzeln verifizieren (Umgehungsversuch dokumentieren)
@@ -64,6 +70,7 @@ keine Veränderungen am Host.
 - [ ] gVisor (`runsc`) installieren und als Runtime registrieren
 - [ ] Kompatibilität mit gVisor testen (Agent, npm, pip, git)
 - [ ] Kata: Verfügbarkeit von `/dev/kvm` prüfen, ggf. Runtime testen
+- [ ] gVisor und Kata direkt auf Fedora testen (ohne Lima-Umweg)
 - [ ] Vergleich gVisor / Kata / VM in `docs/isolation.md`, Entscheidung begründen
 
 **DoD:** Agent läuft unter der gewählten Runtime, Entscheidung dokumentiert.
@@ -98,6 +105,8 @@ keine Veränderungen am Host.
 - [ ] Overrides und Variablen-Interpolation
 - [ ] Automatische Erkennung der stärksten verfügbaren Runtime
 - [ ] Test in einem zweiten Projekt
+- [ ] Multi-Arch-Images (`arm64` und `x86_64`)
+- [ ] Auf macOS, Fedora und Ubuntu testen
 
 **DoD:** `agentbox` startet in einem fremden Projekt mit einem Befehl eine gehärtete Umgebung.
 
@@ -113,7 +122,8 @@ keine Veränderungen am Host.
 
 - [ ] Bedrohungsmodell um Server-Szenario erweitern
 - [ ] Verfügbarkeit von `/dev/kvm` bzw. nested virtualization prüfen
-- [ ] Rootless Docker / Podman / `userns-remap` evaluieren
+- [ ] Docker Engine aus dem offiziellen Docker-Repo, Rootless-Konfiguration aus E3 übernehmen
+- [ ] Firewall: Docker umgeht `ufw` bei veröffentlichten Ports, prüfen
 - [ ] Server-Zugang absichern (SSH-Keys, Firewall)
 - [ ] `agentbox` und Selbsttest auf dem Server
 
