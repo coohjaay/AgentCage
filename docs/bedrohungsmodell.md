@@ -1,4 +1,4 @@
-# Bedrohungsmodell: SecureAgents
+# Bedrohungsmodell: AgentCage
 
 Lebendes Dokument. Wird mit jeder Projekt-Etappe aktualisiert.
 

@@ -1,4 +1,4 @@
-# SecureAgents
+# AgentCage
 
 Sandbox für KI-Coding-Agenten.
 

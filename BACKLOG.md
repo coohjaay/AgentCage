@@ -1,4 +1,4 @@
-# Backlog: SecureAgents
+# Backlog: AgentCage
 
 Eine wiederverwendbare Sandbox, in der Coding-Agenten isoliert arbeiten:
 kein Zugriff auf Host-Secrets, Netzwerkzugriff nur über eine Allowlist,
