@@ -1,0 +1,11 @@
+# Persönliche Lernnotizen (nicht veröffentlichen)
+LERNEN.md
+
+# IDE-Einstellungen (JetBrains/PyCharm)
+.idea/
+
+# Claude-Code-Daten aus anderen Projekten / lokale Sitzungsdaten
+.claude/projects/
+
+.env*
+
