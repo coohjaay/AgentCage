@@ -31,7 +31,7 @@ keine Veränderungen am Host.
 - [ ] Assets und Schutzziele erfassen
 - [ ] Liste: Was der Agent sehen muss / was er nie sehen darf
 - [ ] Angreifer und Vertrauensgrenzen beschreiben
-- [ ] Bedrohungen T1–T6 bewerten und Maßnahmen zuordnen
+- [~] Bedrohungen T1–T9 bewerten und Maßnahmen zuordnen (Entwurf)
 - [~] Kurzfassung (5 Sätze), Entwurf steht
 - [ ] Scope: Fedora-Desktop als Einsatzort ergänzen
 
@@ -66,7 +66,8 @@ keine Veränderungen am Host.
 ## E4: Kernel-Isolation
 
 - [ ] Freigaben der Docker-Desktop-VM prüfen und dokumentieren
-- [ ] Lima-VM ohne Home-Mounts aufsetzen, Docker darin installieren
+- [ ] File sharing in Docker Desktop auf Projektordner einschränken (`/Users` entfernen)
+- [ ] Eigene Agenten-VM (Colima/Lima) ohne Home-Mounts aufsetzen, Docker darin installieren (getrennt von anderen Containern)
 - [ ] gVisor (`runsc`) installieren und als Runtime registrieren
 - [ ] Kompatibilität mit gVisor testen (Agent, npm, pip, git)
 - [ ] Kata: Verfügbarkeit von `/dev/kvm` prüfen, ggf. Runtime testen
@@ -134,3 +135,5 @@ keine Veränderungen am Host.
 ## Ideen
 
 - Selbsttest bei jedem `agentbox`-Start
+- Apple `container` (eigene VM pro Container auf Apple Silicon) beobachten; aktuell nicht Docker-kompatibel
+- Eingebaute Sandbox von Claude Code als zusätzliche innere Schicht prüfen

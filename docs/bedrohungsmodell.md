@@ -54,6 +54,7 @@ flowchart LR
                 AGENT["Agent-Container<br/>gehärtet"]
             end
             PROXY["Proxy-Container<br/>prüft Allowlist"]
+            KERNEL["Linux-Kernel<br/>von allen Containern geteilt"]
         end
     end
 
@@ -82,6 +83,7 @@ flowchart LR
     PROJ -->|"B4: Review vor Übernahme"| ME
     ME -->|"B5: git commit + push"| GH
     AGENT -.-x|"kein Push, keine Zugangsdaten"| GH
+    AGENT -->|"B6: Systemaufrufe<br/>nur erlaubte (seccomp)"| KERNEL
 
     style ALLOW stroke:#2e7d32,stroke-width:2px
     style BLOCK stroke:#c62828,stroke-width:2px,stroke-dasharray:5 5
@@ -92,6 +94,7 @@ flowchart LR
 - **B3 Proxy → Internet:** nur Domains der Allowlist. Restrisiko: Zum KI-Anbieter gehen Code und Prompts raus, von Registries kommt fremder Code rein
 - **B4 Projektordner → Ich:** Bevor ich etwas übernehme oder ausführe, prüfe ich mit `git diff`, was der Agent geändert hat
 - **B5 Ich → GitHub:** Nur ich committe und pushe, vom Host aus und erst nach dem Review. Der Agent hat keine Git-Zugangsdaten, `github.com` steht nicht auf der Standard-Allowlist
+- **B6 Agent → Kernel:** Alles, was der Agent tut (Datei öffnen, Netzwerk nutzen, Prozess starten), landet als Systemaufruf beim Kernel. Alle Container teilen sich diesen einen Kernel; auf macOS ist es der Kernel der Docker-VM, unter Linux der Kernel des Hosts. Findet der Agent einen Fehler im Kernel, kann er ausbrechen (T4). Kontrolle: seccomp lässt nur erlaubte Systemaufrufe durch, ohne Capabilities sind viele Aktionen gesperrt; später schalten gVisor oder Kata einen eigenen Kernel davor
 - Grün durchgezogen = erlaubt · rot gestrichelt mit ✗ = gesperrt
 - Auf Fedora/Ubuntu entfällt die VM: Container laufen direkt auf dem Host-Kernel
 
@@ -170,24 +173,37 @@ Von innen nach außen. Fällt eine Schicht aus, greift die nächste.
 
 ## 6. Vertrauensgrenzen
 
+*(Entwurf)*
+
 | Grenze | Was überquert sie | Kontrolle (umgesetzt / geplant) |
 |---|---|---|
-| | | |
+| B1 Projektordner ↔ Agent | Code und Dateien, lesend und schreibend | geplant: nur der Projektordner gemountet, kritische Teile read-only (z. B. `.git/hooks`), Sandbox-Konfiguration außerhalb (S5, E6) |
+| B2 Agent → Proxy | alle Netzwerkanfragen des Agenten | geplant: internes Netz ohne Gateway, kein externes DNS (S4, E5) |
+| B3 Proxy ↔ Internet | raus: Code und Prompts, Anfragen · rein: Pakete, Doku-Inhalte | geplant: Domain-Allowlist, Logging (S4, E5). Restrisiko: Datenabfluss über erlaubte Domains, fremder Code, Prompt-Injection über Inhalte |
+| B4 Projektordner → Ich | Änderungen des Agenten, die ich übernehme oder ausführe | geplant: Review mit `git diff` und Checkliste, Secret-Scanning mit gitleaks (S6, E6) |
+| B5 Ich → GitHub | Commits und Pushes | umgesetzt: noreply-Adresse, Push nur durch mich (Deny-Regeln für Claude Code) · geplant: 2FA prüfen, gitleaks vor dem Commit |
+| B6 Agent → Kernel | Systemaufrufe des Agenten | umgesetzt (nur macOS): Docker-Desktop-VM · geplant: Härtung (S2, E3), gVisor/Kata (S3, E4) |
 
 ---
 
 ## 7. Bedrohungen
 
 Bewertung 1 (niedrig) bis 3 (hoch). Risiko = Wahrscheinlichkeit × Auswirkung.
+Bewertet wird das Risiko **ohne** AgentCage (Agent läuft direkt auf dem Host). So zeigt die Tabelle, wofür jede Schutzschicht gebraucht wird.
 
-| # | Bedrohung | STRIDE | W | A | Risiko | Maßnahme (Etappe) | Status |
+*(Entwurf)*
+
+| # | Bedrohung | STRIDE | W | A | Risiko | Maßnahme (Schicht, Grenze, Etappe) | Status |
 |---|---|---|---|---|---|---|---|
-| T1 | Prompt-Injection führt schädliche Befehle aus | | | | | | offen |
-| T2 | Auslesen von Secrets | | | | | | offen |
-| T3 | Exfiltration von Daten | | | | | | offen |
-| T4 | Container-Ausbruch über den Kernel | | | | | | offen |
-| T5 | Hinterlassener Code wird später auf dem Host ausgeführt | | | | | | offen |
-| T6 | Aufklärung von Host und Umgebung | | | | | | offen |
+| T1 | Prompt-Injection führt schädliche Befehle aus | E, T | 3 | 3 | 9 | Wirkung begrenzen durch alle Schichten, v. a. S2, S4, S5; B1–B3; E3, E5, E6 | offen |
+| T2 | Auslesen von Secrets | I | 3 | 3 | 9 | nur Projektordner gemountet, keine Host-Secrets im Container (S5, B1); non-root, keine Capabilities (S2); E3, E6 | offen |
+| T3 | Exfiltration von Daten | I | 2 | 3 | 6 | internes Netz, Proxy mit Allowlist, kein externes DNS (S4, B2, B3); E5. Rest: erlaubte Domains | offen |
+| T4 | Container-Ausbruch über den Kernel | E | 1 | 3 | 3 | seccomp, keine Capabilities, Rootless (S2); gVisor/Kata (S3); B6; E3, E4 | offen |
+| T5 | Hinterlassener Code wird später auf dem Host ausgeführt | T, E | 2 | 3 | 6 | `.git/hooks` und `.git/config` read-only, Sandbox-Konfiguration außerhalb (S5, B1); Review (S6, B4); E6 | offen |
+| T6 | Aufklärung von Host und Umgebung | I | 3 | 1 | 3 | Container sieht nur sich selbst (S2, S3); weitgehend akzeptiert; E3, E4 | offen (beobachtet, siehe 8.) |
+| T7 | Zerstörung oder Veränderung von Projektdaten (fehlerhafter Agent) | T, D | 2 | 2 | 4 | Git als Wiederherstellung, Review (S6, B4); Agent sieht nur das aktuelle Projekt (S5); E6 | offen |
+| T8 | Kompromittiertes Paket (npm/PyPI) führt Code aus | T, E, I | 2 | 3 | 6 | läuft nur im Container (S2, S3); Netz begrenzt (S4); SCA-Scan (pip-audit, `npm audit`, Trivy); E3, E5 | offen |
+| T9 | Ressourcenmissbrauch (Mining, Endlosschleifen, Fork-Bomb) | D | 1 | 2 | 2 | Limits für CPU, RAM, PIDs (S2); E3 | offen |
 
 ---
 
@@ -201,17 +217,41 @@ Bewertung 1 (niedrig) bis 3 (hoch). Risiko = Wahrscheinlichkeit × Auswirkung.
 
 ## 9. Annahmen und Restrisiken
 
+*(Entwurf)*
+
 **Annahmen:**
--
+- Eine Installation wird von genau einer Person auf ihrem eigenen Rechner oder Server genutzt (Vorlage, kein geteilter Dienst)
+- Der Host selbst ist vertrauenswürdig und nicht bereits kompromittiert
+- Docker, Kernel und Betriebssystem werden zeitnah aktualisiert
+- Der KI-Anbieter verarbeitet Daten gemäß seinen Bedingungen
+- Ich führe das Review (B4) vor jeder Übernahme tatsächlich durch
 
 **Akzeptierte Restrisiken:**
--
+- Code und Prompts gehen an den KI-Anbieter; technisch notwendig, nicht verhinderbar (B3)
+- Datenabfluss über erlaubte Domains bleibt möglich; die Allowlist begrenzt *wohin*, nicht *was* (B3)
+- Prompt-Injection über Inhalte erlaubter Domains (Doku-Seiten, Pakete) lässt sich nicht verhindern, nur in ihrer Wirkung begrenzen
+- Kompromittierte Pakete aus npm/PyPI laufen im Container (Supply Chain); Schaden bleibt auf die Sandbox und den Projektordner begrenzt
+- Der Agent kann den gemounteten Projektordner verändern oder löschen; abgefedert durch Git und Review
+- Der KI-Zugangstoken liegt in der Sandbox und kann vom Agenten gelesen und missbraucht werden (Kosten, Missbrauch des Kontos)
+- Unbekannte Lücken in Kernel, gVisor, Kata oder Docker (Zero-Days) können einen Ausbruch ermöglichen (B6)
+- Auf Linux ohne gVisor/Kata fehlt die Kernel-Grenze, die macOS durch die Docker-VM mitbringt
+- Ressourcenmissbrauch innerhalb der Limits (CPU, RAM) ist möglich
+- Fehlbedienung durch mich (zu weite Allowlist, falscher Mount, übersehenes Review); abgefedert durch Selbsttest (S7)
+- Falschaussagen und fehlerhafter Code des Agenten sind kein Sicherheitsthema der Sandbox
 
 ---
 
 ## 10. Historie
 
-| Datum | Änderung         |
-|---|------------------|
+| Datum | Änderung |
+|---|---|
 | 2026-12-04 | Vorlage angelegt |
- |2026-12-7 |                  |
+| 2026-12-07 | Projekt in AgentCage umbenannt |
+| 2026-12-07 | Kurzfassung, Scope (macOS, Linux-Desktop, Linux-Server) |
+| 2026-12-07 | Architektur-/Datenflussdiagramm (Mermaid) mit Vertrauensgrenzen B1–B5 |
+| 2026-12-07 | Abschnitt Schutzschichten S1–S7 (Defense in Depth), Abkürzungsverzeichnis |
+| 2026-12-07 | Assets inkl. Datenbanken, Listen „notwendig“ / „nie zugänglich“ |
+| 2026-12-07 | Angreifer (Entwurf) |
+| 2026-12-09 | Vertrauensgrenzen B1–B6 ausgefüllt, Kernel-Grenze B6 im Diagramm ergänzt |
+| 2026-12-09 | Annahmen und Restrisiken (Entwurf) |
+| 2026-12-09 | Bedrohungen T1–T9 bewertet (Entwurf), T7–T9 neu |
